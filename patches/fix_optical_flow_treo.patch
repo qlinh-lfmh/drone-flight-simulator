@@ -1,0 +1,14 @@
+diff --git a/src/modules/sensors/vehicle_optical_flow/RingBuffer.hpp b/src/modules/sensors/vehicle_optical_flow/RingBuffer.hpp
+index faae7ef625..235bc0c111 100644
+--- a/src/modules/sensors/vehicle_optical_flow/RingBuffer.hpp
++++ b/src/modules/sensors/vehicle_optical_flow/RingBuffer.hpp
+@@ -141,7 +141,8 @@ public:
+ 
+ 			size_t index = (_tail + i) % SIZE;
+ 
+-			if (_buffer[index].time_us >= timestamp_oldest && _buffer[index].time_us <= timestamp_newest) {
++			// bỏ qua ô đã xóa (time_us = 0), nếu không lúc timestamp_oldest = 0 sẽ lấy mãi ô rỗng và treo
++			if (_buffer[index].time_us != 0 && _buffer[index].time_us >= timestamp_oldest && _buffer[index].time_us <= timestamp_newest) {
+ 				*sample = _buffer[index];
+ 
+ 				// Now we can set the tail to the item which
