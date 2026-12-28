@@ -46,46 +46,61 @@ async def arm_when_ready(drone):
                 await asyncio.sleep(1)
 
 
-async def hold(drone):
-    ground_distance = await get_distance(drone)
+async def climb(drone):
+    """Bay lên 1.2 m rồi bù độ cao. Trả về độ cao đã ra lệnh (hướng xuống là dương) và hướng mũi."""
     # hướng xuống là dương nên bay lên 1.2 m là -1.2
     set_target(0, 0, -HOLD_ALTITUDE_M, 0)
     await drone.offboard.set_position_ned(setpoint["target"])
+    ground_distance = await get_distance(drone)
+    # vào offboard trước rồi mới mở khóa, vì drone này không có GPS nên không dùng được takeoff
+    await drone.offboard.start()
+    await arm_when_ready(drone)
+    # giữ nguyên hướng mũi lúc nằm dưới đất, vì vừa rời đất mà xoay thì drone bị trôi
+    yaw = state["yaw_deg"]
+    set_target(0, 0, -HOLD_ALTITUDE_M, yaw)
+    reached, _ = await wait_until_reached(0, 0, -HOLD_ALTITUDE_M, yaw)
+    if not reached:
+        raise RuntimeError("Drone did not reach the hold position")
+
+    await asyncio.sleep(SETTLE_S)
+    # PX4 tính độ cao bị lệch từ lúc còn ở dưới đất nên drone lên chưa đủ,
+    # so số đo của cảm biến lúc này với lúc ở dưới đất để biết còn thiếu bao nhiêu
+    altitude = await get_distance(drone) - ground_distance
+    missing = HOLD_ALTITUDE_M - altitude
+    print(f"Real altitude: {altitude:.2f} m, correcting by {missing:+.2f} m")
+    down = -(HOLD_ALTITUDE_M + missing)
+    set_target(0, 0, down, yaw)
+    await asyncio.sleep(SETTLE_S)
+    return down, yaw
+
+
+async def stay_still(drone):
+    """Đứng yên 30 giây. Trả về giờ PX4 lúc bắt đầu và lúc kết thúc."""
+    start_time = await get_px4_time(drone)
+    print(f"Holding position for {HOLD_S} s...")
+    # đếm theo giờ của PX4 chứ không theo đồng hồ máy tính
+    end_time = start_time
+    async with asyncio.timeout(HOLD_TIMEOUT_S):
+        while end_time - start_time < HOLD_S:
+            await asyncio.sleep(0.5)
+            end_time = await get_px4_time(drone)
+    return start_time, end_time
+
+
+async def land_and_stop(drone, stream):
+    await land(drone)
+    await stop_setpoint_stream(stream)
+    await wait_until_landed(drone)
+
+
+async def hold(drone):
     stream = start_setpoint_stream(drone)
     try:
-        # vào offboard trước rồi mới mở khóa, vì drone này không có GPS nên không dùng được takeoff
-        await drone.offboard.start()
-        await arm_when_ready(drone)
-        # giữ nguyên hướng mũi lúc nằm dưới đất, vì vừa rời đất mà xoay thì drone bị trôi
-        yaw = state["yaw_deg"]
-        set_target(0, 0, -HOLD_ALTITUDE_M, yaw)
-        reached, _ = await wait_until_reached(0, 0, -HOLD_ALTITUDE_M, yaw)
-        if not reached:
-            raise RuntimeError("Drone did not reach the hold position")
-
-        await asyncio.sleep(SETTLE_S)
-        # PX4 tính độ cao bị lệch từ lúc còn ở dưới đất nên drone lên chưa đủ,
-        # so số đo của cảm biến lúc này với lúc ở dưới đất để biết còn thiếu bao nhiêu
-        altitude = await get_distance(drone) - ground_distance
-        missing = HOLD_ALTITUDE_M - altitude
-        print(f"Real altitude: {altitude:.2f} m, correcting by {missing:+.2f} m")
-        set_target(0, 0, -(HOLD_ALTITUDE_M + missing), yaw)
-        await asyncio.sleep(SETTLE_S)
-
-        start_time = await get_px4_time(drone)
-        print(f"Holding position for {HOLD_S} s...")
-        # đếm theo giờ của PX4 chứ không theo đồng hồ máy tính
-        end_time = start_time
-        async with asyncio.timeout(HOLD_TIMEOUT_S):
-            while end_time - start_time < HOLD_S:
-                await asyncio.sleep(0.5)
-                end_time = await get_px4_time(drone)
-        return start_time, end_time
+        await climb(drone)
+        return await stay_still(drone)
     finally:
         # có lỗi giữa chừng thì vẫn phải hạ cánh
-        await land(drone)
-        await stop_setpoint_stream(stream)
-        await wait_until_landed(drone)
+        await land_and_stop(drone, stream)
 
 
 def read_hold(log_file, start_time, end_time):
