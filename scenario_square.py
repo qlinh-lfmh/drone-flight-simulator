@@ -17,20 +17,25 @@ from scenario_hold import climb, land_and_stop, MAX_DISTANCE_M, MIN_ALTITUDE_M, 
 # bốn góc (Bắc, Đông) tính bằng mét, điểm cuối là chỗ cất cánh
 CORNERS = [(2, 0), (2, 2), (0, 2), (0, 0)]
 SPEED_M_S = 0.5
-STEP_S = 0.1    # cứ 0.1 giây dời điểm đặt một lần
 PAUSE_S = 3     # đứng lại ở mỗi góc một chút rồi mới bay tiếp
 RESULT_FILE = "logs/scenario_square.csv"
 
 
-async def move_slowly(start, end, down, yaw):
+async def move_slowly(drone, start, end, down, yaw):
     """Dời điểm đặt từ từ tới góc tiếp theo. Đặt thẳng vào góc thì drone lao đi, phanh gấp và bị trôi."""
     distance = math.hypot(end[0] - start[0], end[1] - start[1])
-    steps = round(distance / (SPEED_M_S * STEP_S))
-    for i in range(1, steps + 1):
-        north = start[0] + (end[0] - start[0]) * i / steps
-        east = start[1] + (end[1] - start[1]) * i / steps
+    start_time = None
+    # tính theo giờ của PX4, vì mô phỏng chạy chậm mà theo đồng hồ máy tính thì điểm đặt đi quá nhanh
+    async for odometry in drone.telemetry.odometry():
+        time_s = odometry.time_usec / 1e6
+        if start_time is None:
+            start_time = time_s
+        moved = min((time_s - start_time) * SPEED_M_S / distance, 1)
+        north = start[0] + (end[0] - start[0]) * moved
+        east = start[1] + (end[1] - start[1]) * moved
         set_target(north, east, down, yaw)
-        await asyncio.sleep(STEP_S)
+        if moved == 1:
+            return
 
 
 async def fly_square(drone):
@@ -43,7 +48,7 @@ async def fly_square(drone):
         for north, east in CORNERS:
             print(f"Flying to corner ({north}, {east})...")
             # không xoay mũi ở góc như Tuần 7, vì drone không có GPS xoay nhanh dễ bị trôi
-            await move_slowly(start, (north, east), down, yaw)
+            await move_slowly(drone, start, (north, east), down, yaw)
             reached, _ = await wait_until_reached(north, east, down, yaw)
             if not reached:
                 raise RuntimeError(f"Drone did not reach corner ({north}, {east})")
