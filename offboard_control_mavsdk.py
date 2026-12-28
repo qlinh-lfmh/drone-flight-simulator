@@ -26,9 +26,9 @@ LOG_DIR = "logs"
 
 async def connect(drone):
     print("----------CONNECT----------")
-    await drone.connect(system_address="udpin://0.0.0.0:14540")
 
     async def _wait_connected():
+        await drone.connect(system_address="udpin://0.0.0.0:14540")
         async for state in drone.core.connection_state():
             if state.is_connected:
                 print("Connected!")

@@ -88,10 +88,10 @@ def build_mission_items(home):
 
 async def connect(drone):
     print("***-----CONNECT-----***")
-    await drone.connect(system_address="udpin://0.0.0.0:14540")
     print("Waiting...")
     try:
         async with asyncio.timeout(CONNECT_TIMEOUT_S):
+            await drone.connect(system_address="udpin://0.0.0.0:14540")
             async for state in drone.core.connection_state():
                 if state.is_connected:
                     print("Connected Successfully!")
