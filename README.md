@@ -189,6 +189,6 @@ PX4 ước lượng độ cao cao hơn thật khoảng 0,3 m khi không có GPS.
 | Lệnh `make` hoặc `gz` không tìm thấy | Đóng cửa sổ lệnh rồi mở lại |
 | Drone không lên dù động cơ đã quay | Gazebo của lần trước chưa tắt. Chạy `pkill -f "gz sim"` rồi mở lại |
 | `gz_x500_flow` báo `ekf2 missing data` | Chưa áp dụng bản vá trong `patches/` |
-| QGroundControl trên Windows không thấy drone trong WSL2 | Tạo liên kết UDP cổng 14550 trong phần cài đặt của QGroundControl |
+| QGroundControl trên Windows không thấy drone trong WSL2 | Gõ `hostname -I` trong WSL2 để lấy địa chỉ đầu tiên. Trong QGroundControl tạo liên kết UDP tới địa chỉ đó, cổng 18570 |
 | Gazebo trong WSL2 chạy rất chậm | Bật card đồ họa như ở Cách 2 |
 | `PX4 is already running` | Tắt PX4 đang mở rồi chạy lại `run_scenarios.py` |
